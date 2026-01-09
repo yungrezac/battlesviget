@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>TikTok Battle Tracker</title>
+    <style>
+        body { font-family: 'Arial', sans-serif; background: #121212; color: white; text-align: center; }
+        .champion-box { 
+            background: linear-gradient(45deg, #ff0050, #00f2ea); 
+            padding: 20px; border-radius: 15px; margin: 20px auto; width: 300px; 
+            box-shadow: 0 0 20px rgba(255, 0, 80, 0.5); display: none;
+        }
+        .champion-box h1 { margin: 0; font-size: 2em; }
+        .list-container { max-width: 500px; margin: 0 auto; }
+        .user-row { 
+            display: flex; justify-content: space-between; align-items: center; 
+            background: #2a2a2a; margin: 10px 0; padding: 10px; border-radius: 8px; 
+            transition: all 0.3s;
+        }
+        .user-row:first-child { border: 2px solid gold; transform: scale(1.05); }
+        .avatar { width: 40px; height: 40px; border-radius: 50%; margin-right: 10px; }
+        .user-info { display: flex; align-items: center; }
+        .timer { font-size: 1.5em; margin: 20px; color: #aaa; }
+        #setup { margin-top: 50px; }
+        input { padding: 10px; border-radius: 5px; border: none; }
+        button { padding: 10px 20px; background: #00f2ea; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;}
+    </style>
+</head>
+<body>
+
+    <div id="setup">
+        <h3>Введите ник стримера (без @):</h3>
+        <input type="text" id="usernameInput" placeholder="username">
+        <button onclick="connectStreamer()">Старт</button>
+    </div>
+
+    <div id="battle-area" style="display:none;">
+        <div class="timer">До конца битвы: <span id="timeLeft">10:00</span></div>
+
+        <div id="champion" class="champion-box">
+            <div>👑 ЧЕМПИОН ПРОШЛОЙ БИТВЫ 👑</div>
+            <h1 id="winnerName">Имя</h1>
+            <div id="winnerScore">0 лайков</div>
+        </div>
+
+        <h2>Топ Лайкеров (Текущая битва)</h2>
+        <div id="list" class="list-container"></div>
+    </div>
+
+    <!-- Подключаем Socket.io клиент -->
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <script>
+        // ВАЖНО: Если index.html в интернете, замени 'http://localhost:3000' на твой публичный адрес (ngrok)
+        const socket = io('http://localhost:3000'); 
+
+        let timerInterval;
+
+        function connectStreamer() {
+            const username = document.getElementById('usernameInput').value;
+            if(username) {
+                socket.emit('setStreamer', username);
+                document.getElementById('setup').style.display = 'none';
+                document.getElementById('battle-area').style.display = 'block';
+            }
+        }
+
+        socket.on('update', (users) => {
+            const list = document.getElementById('list');
+            list.innerHTML = '';
+            users.forEach((user, index) => {
+                const div = document.createElement('div');
+                div.className = 'user-row';
+                div.innerHTML = `
+                    <div class="user-info">
+                        <img src="${user.avatar}" class="avatar">
+                        <span>${index + 1}. ${user.name}</span>
+                    </div>
+                    <strong>${user.likes} ❤</strong>
+                `;
+                list.appendChild(div);
+            });
+            
+            // Текущий лидер подсвечивается первым в списке автоматически стилями CSS
+        });
+
+        socket.on('winner', (user) => {
+            const champBox = document.getElementById('champion');
+            if (user) {
+                document.getElementById('winnerName').innerText = user.name;
+                document.getElementById('winnerScore').innerText = user.likes + " лайков";
+                champBox.style.display = 'block';
+            }
+        });
+
+        socket.on('newBattle', (data) => {
+            // Сбрасываем таймер
+            startTimer(data.endTime);
+        });
+
+        socket.on('timer', (data) => {
+             startTimer(data.endTime);
+        });
+
+        function startTimer(endTime) {
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                const now = Date.now();
+                const diff = endTime - now;
+                
+                if (diff <= 0) {
+                    document.getElementById('timeLeft').innerText = "00:00";
+                    clearInterval(timerInterval);
+                } else {
+                    const minutes = Math.floor(diff / 60000);
+                    const seconds = Math.floor((diff % 60000) / 1000);
+                    document.getElementById('timeLeft').innerText = 
+                        `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>
